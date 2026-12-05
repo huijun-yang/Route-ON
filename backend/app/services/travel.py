@@ -23,7 +23,7 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 from fastapi import Depends
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -33,6 +33,9 @@ from app.models import TravelTimeCache
 TMAP_TRANSIT_URL = "https://apis.openapi.sk.com/transit/routes"
 TMAP_PEDESTRIAN_URL = "https://apis.openapi.sk.com/tmap/routes/pedestrian?version=1"
 CACHE_TTL = timedelta(days=7)
+# '경로 없음' 응답은 같은 구간을 계속 다시 조회하지 않도록 짧게만 기억합니다. (travel_min < 0 으로 표시)
+NO_ROUTE_TTL = timedelta(hours=6)
+NO_ROUTE_MARK = -1
 MAX_PARALLEL_CALLS = 5
 
 # --- 추정값 파라미터 (Tmap 을 쓸 수 없을 때) ---
@@ -66,9 +69,10 @@ ZERO_LEG = Leg(0, 0, 0, 0, "same")
 
 
 class TmapError(Exception):
-    def __init__(self, message: str, *, fatal: bool = False):
+    def __init__(self, message: str, *, fatal: bool = False, no_route: bool = False):
         super().__init__(message)
         self.fatal = fatal  # True 면 키/쿼터 문제라 같은 요청에서 더 시도하지 않음
+        self.no_route = no_route  # True 면 '경로가 없다'는 정상 응답 (일시적 오류가 아니므로 짧게 캐시)
 
 
 def _http_issue(status: int) -> str:
@@ -114,7 +118,7 @@ def parse_tmap_transit(data: dict) -> Leg:
     if not itineraries:
         # 오류 응답은 {"result": {"status": ..., "message": ...}} 형태로 오는 경우가 많습니다.
         result = data.get("result") or {}
-        raise TmapError(f"no itinerary: {result.get('message') or 'empty response'}")
+        raise TmapError(f"no itinerary: {result.get('message') or 'empty response'}", no_route=True)
     best = min(itineraries, key=lambda it: it.get("totalTime", 10**9))
     total = best.get("totalTime")
     if total is None:
@@ -170,7 +174,7 @@ def parse_tmap_pedestrian(data: dict) -> Leg:
     """
     features = data.get("features") or []
     if not features:
-        raise TmapError("no pedestrian route")
+        raise TmapError("no pedestrian route", no_route=True)
     props = features[0].get("properties") or {}
     total_time, total_dist = props.get("totalTime"), props.get("totalDistance")
     if total_time is None or total_dist is None:
@@ -219,15 +223,19 @@ def _round(p: Point) -> str:
     return f"{p.lat:.4f},{p.lng:.4f}"
 
 
-def cache_key(a: Point, b: Point, depart: datetime) -> str:
-    # 요일 구분(평일/주말) + 시각(시) 단위로 묶습니다. 같은 좌표(약 11m)면 같은 구간으로 봅니다.
-    bucket = f"{'we' if depart.weekday() >= 5 else 'wd'}{depart.hour:02d}"
-    return f"{_round(a)}>{_round(b)}|{bucket}"
-
-
 def _is_walkable(a: Point, b: Point) -> bool:
     """걸어갈 만한 거리인지. 추정값 계산과 같은 기준(직선거리 x 보정 계수 <= WALK_ONLY_MAX_M)을 씁니다."""
     return haversine_m(a, b) * DETOUR_FACTOR <= WALK_ONLY_MAX_M
+
+
+def cache_key(a: Point, b: Point, depart: datetime) -> str:
+    """같은 좌표(약 11m)의 같은 구간이면 같은 키.
+
+    - 대중교통 구간: 요일 구분(평일/주말) + 시각(시) 단위로 묶습니다. 배차 시간이 시간대마다 다르기 때문입니다.
+    - 도보 구간: 걷는 시간은 시간대와 무관하므로 시각을 키에 넣지 않습니다. (출발 시각만 바꿔도 캐시 적중)
+    """
+    bucket = "walk" if _is_walkable(a, b) else f"{'we' if depart.weekday() >= 5 else 'wd'}{depart.hour:02d}"
+    return f"{_round(a)}>{_round(b)}|{bucket}"
 
 
 class TravelService:
@@ -238,17 +246,36 @@ class TravelService:
         db: Session,
         tmap: TmapTransitClient | None,
         walker: TmapPedestrianClient | None = None,
+        daily_call_limit: int = 0,
     ):
         self.db = db
         self.tmap = tmap  # 대중교통
         self.walker = walker  # 보행자
+        # 최근 24시간 동안 Tmap 에 새로 조회할 수 있는 구간 수의 상한. 0 이면 제한 없음.
+        self.daily_call_limit = daily_call_limit
         # 이번 요청에서 Tmap 호출이 실패한 이유들 (중복 없이, 순서 유지). 코스 응답의 경고에 사용합니다.
         self.issues: list[str] = []
 
     def _note(self, label: str, exc: TmapError) -> None:
-        message = f"{label}: {exc}"
+        self._note_text(f"{label}: {exc}")
+
+    def _note_text(self, message: str) -> None:
         if message not in self.issues:
             self.issues.append(message)
+
+    def _remaining_budget(self) -> int | None:
+        """최근 24시간 동안 쓴 호출 수를 뺀 남은 호출 횟수. 제한이 없으면 None.
+
+        캐시 테이블에 새로 저장된 행 하나가 Tmap 호출 하나이므로, 최근 24시간에 만들어진 행 수를 사용량으로 봅니다.
+        (일시적 오류로 저장되지 않은 호출은 세지 못하는 근사값입니다.)
+        """
+        if self.daily_call_limit <= 0:
+            return None
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
+        used = self.db.scalar(
+            select(func.count()).select_from(TravelTimeCache).where(TravelTimeCache.created_at >= cutoff)
+        )
+        return max(0, self.daily_call_limit - (used or 0))
 
     def leg_matrix(self, points: list[Point], depart: datetime) -> list[list[Leg]]:
         """points[0] 이 출발지. 결과 [i][j] 는 i→j 이동 정보. (j→i 는 같은 값을 씁니다)"""
@@ -266,7 +293,8 @@ class TravelService:
             now = datetime.now(timezone.utc)
             for r in rows:
                 created = r.created_at if r.created_at.tzinfo else r.created_at.replace(tzinfo=timezone.utc)
-                if now - created <= CACHE_TTL:
+                ttl = NO_ROUTE_TTL if r.travel_min < 0 else CACHE_TTL
+                if now - created <= ttl:
                     cached[r.key] = r
 
         def put(i: int, j: int, leg: Leg) -> None:
@@ -276,7 +304,10 @@ class TravelService:
         misses: list[tuple[int, int]] = []
         for i, j in pairs:
             row = cached.get(fwd_keys[(i, j)]) or cached.get(rev_keys[(i, j)])
-            if row is not None:
+            if row is not None and row.travel_min < 0:
+                # 얼마 전 '경로 없음'으로 확인한 구간: 다시 조회하지 않고 추정값을 씁니다.
+                put(i, j, estimate_leg(points[i], points[j]))
+            elif row is not None:
                 put(i, j, Leg(row.travel_min, row.walk_min, row.walk_m, row.fare, "cache"))
             elif haversine_m(points[i], points[j]) < 1:
                 put(i, j, ZERO_LEG)
@@ -287,15 +318,42 @@ class TravelService:
         walk_pairs = [p for p in misses if _is_walkable(points[p[0]], points[p[1]])]
         walk_set = set(walk_pairs)
         transit_pairs = [p for p in misses if p not in walk_set]
+
+        # 하루 호출 상한: 남은 횟수만큼만 Tmap 에 묻고, 나머지는 추정값으로 둡니다. (대중교통 구간을 우선)
+        budget = self._remaining_budget()
+        if budget is not None:
+            skipped = 0
+            if self.tmap is not None:
+                allowed = transit_pairs[:budget]
+                skipped += len(transit_pairs) - len(allowed)
+                transit_pairs, budget = allowed, budget - len(allowed)
+            if self.walker is not None:
+                allowed = walk_pairs[:budget]
+                skipped += len(walk_pairs) - len(allowed)
+                walk_pairs = allowed
+            if skipped:
+                self._note_text(f"Tmap 하루 호출 한도({self.daily_call_limit}회)에 도달해 일부 구간은 추정값을 씁니다")
+
         fetched: dict[tuple[int, int], Leg] = {}
-        fetched.update(self._fetch(self.walker, "Tmap 보행자 경로", points, walk_pairs, depart))
-        fetched.update(self._fetch(self.tmap, "Tmap 대중교통", points, transit_pairs, depart))
+        no_route: set[tuple[int, int]] = set()
+        for client, label, pairs in (
+            (self.walker, "Tmap 보행자 경로", walk_pairs),
+            (self.tmap, "Tmap 대중교통", transit_pairs),
+        ):
+            legs, none = self._fetch(client, label, points, pairs, depart)
+            fetched.update(legs)
+            no_route |= none
 
         new_rows: dict[str, TravelTimeCache] = {}
         for i, j in misses:
             leg = fetched.get((i, j))
             if leg is None:
                 put(i, j, estimate_leg(points[i], points[j]))
+                if (i, j) in no_route:
+                    key = fwd_keys[(i, j)]
+                    new_rows[key] = TravelTimeCache(
+                        key=key, travel_min=NO_ROUTE_MARK, walk_min=0, walk_m=0, fare=0
+                    )
                 continue
             put(i, j, leg)
             key = fwd_keys[(i, j)]
@@ -313,10 +371,12 @@ class TravelService:
         points: list[Point],
         pairs: list[tuple[int, int]],
         depart: datetime,
-    ) -> dict[tuple[int, int], Leg]:
+    ) -> tuple[dict[tuple[int, int], Leg], set[tuple[int, int]]]:
+        """(성공한 구간, '경로 없음'으로 확인된 구간) 을 돌려줍니다."""
         if not pairs or client is None:
-            return {}
+            return {}, set()
         result: dict[tuple[int, int], Leg] = {}
+        no_route: set[tuple[int, int]] = set()
 
         # 첫 호출은 혼자 실행해서 키/쿼터 문제를 먼저 확인합니다. 치명적이면 나머지는 시도하지 않습니다.
         first = pairs[0]
@@ -325,7 +385,9 @@ class TravelService:
         except TmapError as exc:
             self._note(label, exc)
             if exc.fatal:
-                return {}
+                return {}, set()
+            if exc.no_route:
+                no_route.add(first)
 
         rest = pairs[1:]
         if rest:
@@ -341,7 +403,9 @@ class TravelService:
                         result[pair] = leg
                     elif error is not None:
                         self._note(label, error)
-        return result
+                        if error.no_route:
+                            no_route.add(pair)
+        return result, no_route
 
     def _save_cache(self, rows: dict[str, TravelTimeCache]) -> None:
         # 오래된 같은 키가 있으면 지우고 새로 저장합니다.
@@ -359,6 +423,7 @@ def get_travel_service(db: Session = Depends(get_db)) -> Generator[TravelService
                 db,
                 TmapTransitClient(client, settings.tmap_app_key),
                 TmapPedestrianClient(client, settings.tmap_app_key),
+                daily_call_limit=settings.tmap_daily_call_limit,
             )
     else:
         yield TravelService(db, None)
