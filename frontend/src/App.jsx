@@ -17,28 +17,26 @@ export default function App() {
 
   return (
     <Routes>
-      {/* 로그인 없이 접근 가능한 페이지 */}
       <Route element={<MainLayout isLoggedIn={isLoggedIn} onLogout={logout} />}>
+        {/* 로그인 없이 접근 가능한 페이지 */}
         <Route path="/" element={<MainPage />} />
         <Route path="/course/view" element={<CourseViewPage />} />
         <Route
           path="/course/view/:identifier"
           element={<CourseViewPage />}
         />
-      </Route>
 
-      {/* 로그인 페이지 */}
-      <Route path="/login" element={<LoginPage />} />
-
-      {/* 로그인해야 접근 가능한 페이지 */}
-      <Route element={<ProtectedRoute isLoggedIn={isLoggedIn} />}>
-        <Route element={<MainLayout isLoggedIn={isLoggedIn} onLogout={logout} />}>
+        {/* 로그인해야 접근 가능한 페이지 */}
+        <Route element={<ProtectedRoute isLoggedIn={isLoggedIn} />}>
           <Route path="/course/create" element={<CourseCreatePage />} />
           <Route path="/groups" element={<GroupCoursesPage />} />
           <Route path="/history" element={<HistoryPage />} />
           <Route path="/mypage" element={<MyPage />} />
         </Route>
       </Route>
+
+      {/* 로그인 페이지 */}
+      <Route path="/login" element={<LoginPage />} />
     </Routes>
   );
 }
