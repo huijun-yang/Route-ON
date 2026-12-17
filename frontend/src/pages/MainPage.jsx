@@ -21,9 +21,9 @@ const FEATURES = [
 
 export default function MainPage() {
   return (
-    <div className="page">
+    <div className="page home">
       <div className="hero">
-        <h1>가고 싶은 곳만 고르세요.</h1>
+        <h1>Route-ON</h1>
         <p>영업시간·휴식시간·대중교통 이동시간을 반영해, 실제로 갈 수 있는 방문 순서를 계산해 드려요.</p>
         <Link to="/course/create" className="btn btn-primary">
           새 코스 만들기
@@ -33,13 +33,14 @@ export default function MainPage() {
       <div className="feature-grid">
         {FEATURES.map(({ icon: Icon, title, text }) => (
           <div key={title} className="card feature">
-            <span className="feature-icon">
-              <Icon size={20} />
-            </span>
             <h3>{title}</h3>
             <p>{text}</p>
           </div>
         ))}
+      </div>
+
+      <div className="image-source">
+        이미지 출처: Zequn Gui / Unsplash
       </div>
     </div>
   );

@@ -344,24 +344,30 @@
 
 /* ------------------------------------------------------------ 홈 */
 
+.page.home {
+  background-image: url('../assets/main-image.jpg');
+  background-size: cover;
+
+  max-width: none;
+}
+
 .hero {
-  padding: 40px 32px;
+  padding: 20px 32px;
   border-radius: var(--radius-lg);
-  background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-accent) 100%);
-  color: #fff;
-  box-shadow: var(--shadow-md);
+  background: rgba(255, 255, 255, 0.5);
+  color: #000;
 }
 
 .hero h1 {
   margin: 0 0 8px;
-  font-size: 30px;
+  font-size: 40px;
   letter-spacing: -0.02em;
 }
 
 .hero p {
   margin: 0 0 22px;
-  max-width: 520px;
-  color: rgb(255 255 255 / 85%);
+  max-width: none;
+  color: rgb(0 0 0 / 85%);
 }
 
 .hero .btn-primary {
@@ -378,6 +384,8 @@
 }
 
 .feature {
+  background-color: rgba(255, 255, 255, 0.5);
+
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -397,13 +405,24 @@
 .feature h3 {
   margin: 4px 0 0;
   font-size: 15px;
-  color: var(--color-primary);
+  color: black;
 }
 
 .feature p {
   margin: 0;
-  color: var(--color-text-muted);
+  color: black;
   font-size: 13px;
+}
+
+.image-source {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  padding-inline: 5px;
+
+  background: rgba(0, 0, 0, 0.5);
+  color: white;
+  border-radius: 6px;
 }
 
 /* ------------------------------------------------------------ 로그인 */
