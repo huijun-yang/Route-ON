@@ -328,12 +328,21 @@ API 문서는 FastAPI Swagger를 기본으로 사용한다.
 
 ## 10. 다음 작업 체크리스트
 
-1. API 명세서를 `docs/api_spec.md`로 분리 작성
-2. PostgreSQL ERD를 실제 마이그레이션 파일로 확정
-3. React 화면 와이어프레임 작성
-4. FastAPI 프로젝트와 DB 마이그레이션 구조 먼저 구성
-5. Kakao/Tmap/기상청 API 키 발급 현황 정리
-6. OR-Tools 기반 TSPTW 프로토타입 구현 착수
+- [x] API 명세서를 `docs/api_spec.md`로 분리 작성 → [docs/api_spec.md](./docs/api_spec.md)
+- [x] PostgreSQL ERD를 실제 마이그레이션 파일로 확정 → [docs/erd.md](./docs/erd.md), `backend/alembic/versions/`
+- [ ] React 화면 와이어프레임 작성
+- [x] FastAPI 프로젝트와 DB 마이그레이션 구조 먼저 구성 → [backend/README.md](./backend/README.md)
+- [x] Kakao/Tmap/기상청 API 키 발급 현황 정리 → 모두 발급 완료 (사용처는 [backend/README.md](./backend/README.md) 환경변수 표 참고, 키 값은 `.env`에만 보관)
+- [x] OR-Tools 기반 TSPTW 프로토타입 구현 착수 → 구현 완료 (`backend/app/optimizer/`)
+
+### 관련 문서
+
+| 문서 | 내용 |
+|---|---|
+| [docs/api_spec.md](./docs/api_spec.md) | 전체 API 명세 (요청/응답 필드, 에러 코드) |
+| [docs/erd.md](./docs/erd.md) | DB 테이블 관계도와 제약 조건 |
+| [backend/README.md](./backend/README.md) | 백엔드 실행 방법, 환경변수 |
+| [frontend/README.md](./frontend/README.md) | 프론트엔드 실행 방법, 폴더 구조 |
 
 ---
 
