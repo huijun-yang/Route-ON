@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     kakao_rest_api_key: str = ""
     kakao_app_id: str = ""  # 설정하면 카카오 로그인 때 '우리 앱에서 발급된 토큰'인지 검증합니다.
     tmap_app_key: str = ""  # 비어 있으면 이동시간을 직선거리 기반 추정값으로 계산합니다.
+    tmap_daily_call_limit: int = 0  # 최근 24시간 Tmap 신규 조회 상한. 0 이면 제한 없음, 초과분은 추정값 사용
     kma_api_key: str = ""  # 기상청 공공데이터 (단기예보)
 
     jwt_secret_key: str = "change-me-in-env"

@@ -176,3 +176,112 @@ def test_reverse_cache_entry_is_reused(db_session):
     svc.leg_matrix([B, A], WHEN)  # B→A 방향으로 캐시에 저장
     m = svc.leg_matrix([A, B], WHEN)  # A→B 로 물어도 같은 구간
     assert len(calls) == 1 and m[0][1].source == "cache"
+
+
+# ------------------------------------------------------------ 호출 절약 (도보 캐시 키 / 경로 없음 캐시 / 하루 상한)
+
+
+def test_walk_cache_key_ignores_time_but_transit_key_does_not():
+    assert cache_key(A, NEAR, datetime(2026, 12, 7, 9)) == cache_key(A, NEAR, datetime(2026, 12, 5, 21))  # 도보: 시각 무관
+    assert cache_key(A, C, datetime(2026, 12, 7, 9)) != cache_key(A, C, datetime(2026, 12, 7, 21))  # 대중교통: 시각별
+
+
+def test_walk_leg_is_reused_when_only_start_time_changes(db_session):
+    calls = []
+
+    def ped(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return httpx.Response(200, json=PED_SAMPLE)
+
+    svc = TravelService(db_session, None, make_walker(ped))
+    svc.leg_matrix([A, NEAR], datetime(2026, 12, 7, 9, 0))
+    m = svc.leg_matrix([A, NEAR], datetime(2026, 12, 7, 18, 30))  # 출발 시각만 다름
+    assert len(calls) == 1 and m[0][1].source == "cache"
+
+
+def test_no_route_is_remembered_briefly_and_not_called_again(db_session):
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return httpx.Response(200, json={"result": {"status": 14, "message": "검색 결과가 없습니다"}})
+
+    svc = TravelService(db_session, make_tmap(handler))
+    m1 = svc.leg_matrix([A, C], WHEN)
+    assert m1[0][1].source == "estimate" and len(calls) == 1
+    m2 = svc.leg_matrix([A, C], WHEN)
+    assert len(calls) == 1  # '경로 없음'은 다시 조회하지 않음
+    assert m2[0][1].source == "estimate" and m2[0][1].travel_min == m1[0][1].travel_min
+
+
+def test_expired_no_route_entry_is_queried_again(db_session):
+    from datetime import timedelta
+
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return httpx.Response(200, json=SAMPLE)
+
+    svc = TravelService(db_session, make_tmap(handler))
+    key = cache_key(A, C, WHEN)
+    old = TravelTimeCache(key=key, travel_min=-1, walk_min=0, walk_m=0, fare=0)
+    db_session.add(old)
+    db_session.commit()
+    old.created_at = old.created_at - timedelta(hours=7)  # 6시간 TTL 초과
+    db_session.commit()
+    m = svc.leg_matrix([A, C], WHEN)
+    assert len(calls) == 1 and m[0][1].source == "tmap"
+
+
+def test_transient_failure_is_not_cached(db_session):
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return httpx.Response(500)
+
+    svc = TravelService(db_session, make_tmap(handler))
+    svc.leg_matrix([A, C], WHEN)
+    svc.leg_matrix([A, C], WHEN)
+    assert len(calls) == 2  # 일시적 오류는 기억하지 않고 다음에 다시 시도
+    assert db_session.scalar(select(func.count()).select_from(TravelTimeCache)) == 0
+
+
+def test_daily_call_limit_caps_new_calls_and_reports(db_session):
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return httpx.Response(200, json=SAMPLE)
+
+    far1 = Point(37.5446, 127.0557)
+    far2 = Point(37.4979, 127.0276)
+    svc = TravelService(db_session, make_tmap(handler), daily_call_limit=2)
+    m = svc.leg_matrix([A, far1, far2], WHEN)  # 구간 3개가 필요하지만 상한은 2
+    assert len(calls) == 2
+    assert sum(m[i][j].source == "tmap" for i, j in [(0, 1), (0, 2), (1, 2)]) == 2
+    assert sum(m[i][j].source == "estimate" for i, j in [(0, 1), (0, 2), (1, 2)]) == 1
+    assert any("하루 호출 한도(2회)" in issue for issue in svc.issues)
+
+    svc2 = TravelService(db_session, make_tmap(handler), daily_call_limit=2)
+    svc2.leg_matrix([A, far1, Point(37.5133, 127.1002)], WHEN)  # 이미 2회 사용 → 새 호출 없음
+    assert len(calls) == 2
+
+
+def test_daily_call_limit_zero_means_unlimited(db_session):
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return httpx.Response(200, json=SAMPLE)
+
+    svc = TravelService(db_session, make_tmap(handler), daily_call_limit=0)
+    svc.leg_matrix([A, C, Point(37.4979, 127.0276)], WHEN)
+    assert len(calls) == 3 and svc.issues == []
+
+
+def test_limit_without_tmap_client_adds_no_warning(db_session):
+    svc = TravelService(db_session, None, daily_call_limit=1)
+    svc.leg_matrix([A, C], WHEN)
+    assert svc.issues == []
