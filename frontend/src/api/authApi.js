@@ -29,3 +29,11 @@ export const getMyInfo = (signal) => {
     signal,
   });
 };
+
+// 시연용 체험 계정 로그인 (서버에서 DEMO_LOGIN_ENABLED=true 일 때만 동작)
+export const loginDemo = (signal) => {
+  return fetchInstance('/auth/demo', {
+    method: 'POST',
+    signal,
+  });
+};

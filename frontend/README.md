@@ -28,6 +28,7 @@ npm run dev              # http://localhost:5173
 |---|---|---|
 | `VITE_KAKAO_JAVASCRIPT_KEY` | 카카오 JavaScript 키 (지도, 카카오 로그인) | 비어 있으면 지도가 표시되지 않음 |
 | `VITE_API_BASE_URL` | 백엔드 API 주소 (끝에 `/api/v1` 포함) | 비우면 `http://localhost:8000/api/v1` |
+| `VITE_DEMO_LOGIN` | 로그인 화면에 '체험 계정으로 둘러보기' 버튼 표시 | 시연 서버에서만 `true` (백엔드 `DEMO_LOGIN_ENABLED` 와 함께) |
 
 카카오 개발자 콘솔의 **플랫폼 → Web** 에 `http://localhost:5173` 을 등록해야 지도와 로그인이 동작합니다.
 

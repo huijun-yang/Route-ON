@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1 import auth, courses, groups, health, places, weather
+from app import site
 from app.core.config import check_production_settings, settings
 
 
@@ -31,7 +32,5 @@ app.include_router(courses.router, prefix="/api/v1")
 app.include_router(groups.router, prefix="/api/v1")
 app.include_router(weather.router, prefix="/api/v1")
 
-
-@app.get("/")
-def root():
-    return {"service": "Route-ON API", "status": "running"}
+# 시연 서버용 접근 코드 잠금 + 프론트엔드 화면 제공. ("/" 와 나머지 화면 주소도 여기서 처리하므로 맨 마지막에 둡니다)
+site.install(app)

@@ -62,6 +62,31 @@ def login_with_kakao(
     return TokenResponse(access_token=create_access_token(user.id), user=user)
 
 
+DEMO_KAKAO_ID = "demo-account"
+DEMO_NICKNAME = "체험 계정"
+
+
+@router.post("/demo", response_model=TokenResponse)
+def login_demo(db: Session = Depends(get_db)):
+    """시연용 체험 계정으로 로그인합니다. (DEMO_LOGIN_ENABLED=true 일 때만 동작, 아니면 404)
+
+    카카오 로그인 없이 서비스를 둘러볼 수 있게 하는 용도입니다. 체험 계정은 모든 방문자가 함께 씁니다.
+    """
+    if not settings.demo_login_enabled:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
+    user = db.scalar(select(User).where(User.kakao_id == DEMO_KAKAO_ID))
+    if user is None:
+        user = User(kakao_id=DEMO_KAKAO_ID, nickname=DEMO_NICKNAME)
+        db.add(user)
+        try:
+            db.commit()
+        except IntegrityError:  # 동시에 처음 만든 경우
+            db.rollback()
+            user = db.scalar(select(User).where(User.kakao_id == DEMO_KAKAO_ID))
+    db.refresh(user)
+    return TokenResponse(access_token=create_access_token(user.id), user=user)
+
+
 @router.get("/me", response_model=UserRead)
 def read_me(current_user: User = Depends(get_current_user)):
     """JWT 로 로그인 상태를 확인합니다. (로그인이 필요한 API 의 예시)"""

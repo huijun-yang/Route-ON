@@ -38,6 +38,10 @@ uvicorn app.main:app --reload  # http://localhost:8000/api/v1/health
 | `TMAP_APP_KEY` | Tmap 대중교통 + 보행자 경로 API | 없거나 호출이 막히면 직선거리 기반 추정값으로 계산. 두 API 는 상품·한도가 따로라 SK Open API 콘솔에서 앱에 상품을 각각 신청해야 함 |
 | `TMAP_DAILY_CALL_LIMIT` | 최근 24시간 Tmap 신규 조회 상한 | 기본 `0`(제한 없음). 설정하면 초과분은 직선거리 추정값을 쓰고 응답 `warnings` 에 안내 |
 | `KMA_API_KEY` | 기상청 단기예보 API | 없으면 `/weather` 가 503 |
+| `DEMO_LOGIN_ENABLED` | 시연용 체험 계정 로그인 (`POST /auth/demo`) | 기본 `false`. 배포한 시연 서버에서만 `true` |
+| `SITE_ACCESS_CODE` | 시연 서버 접근 코드 | 값이 있으면 `?access=<코드>` 로 들어온 사람만 화면·API 사용 가능 (`/api/v1/health` 제외). 로컬은 비움 |
+| `FRONTEND_DIST` | 백엔드가 함께 제공할 프론트엔드 빌드 폴더 | Dockerfile 이 설정. 비어 있으면 API 만 제공 |
+| `KAKAO_JAVASCRIPT_KEY` | `FRONTEND_DIST` 사용 시 화면에 넣는 카카오 JavaScript 키 | 공개용 키 (지도·로그인) |
 
 프론트엔드 변수는 `frontend/.env`에 두며 이름이 `VITE_`로 시작합니다. (`VITE_KAKAO_JAVASCRIPT_KEY`: 카카오 JavaScript 키)
 
@@ -59,6 +63,7 @@ python -m scripts.dev_token   # 'dev-local' 테스트 사용자를 만들고 JWT
 |---|---|---|---|
 | GET | `/api/v1/health`, `/api/v1/health/db` | 서버/DB 상태 확인 | 불필요 |
 | POST | `/api/v1/auth/kakao` | 카카오 토큰으로 로그인, JWT 발급 | 불필요 |
+| POST | `/api/v1/auth/demo` | 체험 계정으로 로그인 (`DEMO_LOGIN_ENABLED=true` 일 때만) | 불필요 |
 | GET | `/api/v1/auth/me` | 내 정보 | 필요 |
 | POST | `/api/v1/places` | 장소 저장(이미 있으면 기존 값 유지) | 필요 |
 | GET | `/api/v1/places/{place_id}` | 장소 조회 | 불필요 |
@@ -105,6 +110,13 @@ python -m scripts.dev_token   # 'dev-local' 테스트 사용자를 만들고 JWT
    - 코스 날짜는 어제보다 이전이면 422 입니다. 요청에 직접 넣은 영업시간(`hours`)도 저장용 영업시간과 같은 검증(휴무일엔 시간 금지, 브레이크는 영업시간 안)을 받습니다.
 4. 모든 시각은 출발일 0시부터 지난 분(`*_min`)입니다. 자정을 넘기면 1440 이상이며, `*_time`(HH:MM)과 `*_day_offset` 도 함께 내려갑니다.
 5. 그룹 `finalize` 는 **그룹 대표가 저장한 영업시간**을 사용합니다.
+
+## 시연 서버 배포 (Render)
+
+저장소 루트의 `Dockerfile` 이 프론트엔드를 빌드해 백엔드와 함께 서버 하나로 만들고, `render.yaml` 이 DB 까지 한 번에 만듭니다.
+Render 대시보드 → **New → Blueprint** 에서 이 저장소를 고르고 카카오 키 두 개(`KAKAO_JAVASCRIPT_KEY`, `KAKAO_REST_API_KEY`)를 입력하면 됩니다.
+`SITE_ACCESS_CODE` 는 Render 가 자동으로 만들며, `https://<서비스 주소>/?access=<코드>` 로 들어온 사람만 사이트를 쓸 수 있습니다.
+배포 주소는 카카오 개발자 콘솔의 플랫폼(Web) 사이트 도메인에 추가해야 지도와 로그인이 동작합니다.
 
 ## 테스트
 

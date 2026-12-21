@@ -560,3 +560,31 @@
   background: rgb(255 255 255 / 10%);
   color: #fff;
 }
+
+/* 시연용 체험 계정 버튼 (VITE_DEMO_LOGIN=true 일 때만 보임) */
+.login-divider {
+  margin: 18px 0 12px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.login-card .demo-login-button {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-accent);
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.login-card .demo-login-button:hover {
+  background: var(--color-accent-light);
+}
+
+.login-card .login-note {
+  margin: 10px 0 0;
+  font-size: 12px;
+}
