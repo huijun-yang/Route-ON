@@ -32,7 +32,11 @@ export default function LoginPage() {
     }
 
     if (!window.Kakao.isInitialized()) {
-      window.Kakao.init(import.meta.env.VITE_KAKAO_JAVASCRIPT_KEY);
+      // 서버가 index.html 에 채워 준 키를 먼저 쓰고, 없으면 빌드 때의 환경변수를 씁니다.
+      const kakaoKey =
+        document.querySelector('meta[name="kakao-js-key"]')?.content ||
+        import.meta.env.VITE_KAKAO_JAVASCRIPT_KEY;
+      window.Kakao.init(kakaoKey);
     }
 
     window.Kakao.Auth.login({

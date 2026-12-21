@@ -26,6 +26,13 @@ class Settings(BaseSettings):
     # 시연용 체험 계정 로그인 (POST /auth/demo). 배포한 시연 서버에서만 켜고, 평소에는 꺼 둡니다.
     demo_login_enabled: bool = False
 
+    # 시연 서버 잠금: 값이 있으면 이 접근 코드를 가진 사람(QR 링크의 ?access=코드)만 화면과 API 를 쓸 수 있습니다.
+    site_access_code: str = ""
+    # 백엔드가 프론트엔드 빌드 결과(dist)를 함께 제공할 때의 폴더 경로. 비어 있으면 API 만 제공합니다.
+    frontend_dist: str = ""
+    # 프론트엔드를 함께 제공할 때 index.html 에 넣을 카카오 JavaScript 키 (지도·로그인용, 공개 키)
+    kakao_javascript_key: str = ""
+
     class Config:
         env_file = ".env"
 
