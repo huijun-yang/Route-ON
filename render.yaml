@@ -1,0 +1,36 @@
+# Render Blueprint: 백엔드(FastAPI) 배포 설정. Render 대시보드 → New → Blueprint 에서 이 저장소를 고르면 읽어 갑니다.
+# sync: false 인 값은 처음 배포할 때 Render 화면에서 직접 입력합니다. (키는 저장소에 올리지 않습니다)
+services:
+  - type: web
+    name: route-on-api
+    runtime: python
+    rootDir: backend
+    plan: free
+    region: singapore
+    buildCommand: pip install -r requirements.txt
+    # 시작할 때마다 마이그레이션을 먼저 적용합니다. (이미 최신이면 아무 일도 하지 않음)
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: APP_ENV
+        value: production
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: DEMO_LOGIN_ENABLED
+        value: "true"
+      - key: TMAP_DAILY_CALL_LIMIT
+        value: "300"
+      - key: DATABASE_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: KAKAO_REST_API_KEY
+        sync: false
+      - key: KAKAO_APP_ID
+        sync: false
+      - key: TMAP_APP_KEY
+        sync: false
+      - key: KMA_API_KEY
+        sync: false

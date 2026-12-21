@@ -38,6 +38,7 @@ uvicorn app.main:app --reload  # http://localhost:8000/api/v1/health
 | `TMAP_APP_KEY` | Tmap 대중교통 + 보행자 경로 API | 없거나 호출이 막히면 직선거리 기반 추정값으로 계산. 두 API 는 상품·한도가 따로라 SK Open API 콘솔에서 앱에 상품을 각각 신청해야 함 |
 | `TMAP_DAILY_CALL_LIMIT` | 최근 24시간 Tmap 신규 조회 상한 | 기본 `0`(제한 없음). 설정하면 초과분은 직선거리 추정값을 쓰고 응답 `warnings` 에 안내 |
 | `KMA_API_KEY` | 기상청 단기예보 API | 없으면 `/weather` 가 503 |
+| `DEMO_LOGIN_ENABLED` | 시연용 체험 계정 로그인 (`POST /auth/demo`) | 기본 `false`. 배포한 시연 서버에서만 `true` |
 
 프론트엔드 변수는 `frontend/.env`에 두며 이름이 `VITE_`로 시작합니다. (`VITE_KAKAO_JAVASCRIPT_KEY`: 카카오 JavaScript 키)
 
@@ -59,6 +60,7 @@ python -m scripts.dev_token   # 'dev-local' 테스트 사용자를 만들고 JWT
 |---|---|---|---|
 | GET | `/api/v1/health`, `/api/v1/health/db` | 서버/DB 상태 확인 | 불필요 |
 | POST | `/api/v1/auth/kakao` | 카카오 토큰으로 로그인, JWT 발급 | 불필요 |
+| POST | `/api/v1/auth/demo` | 체험 계정으로 로그인 (`DEMO_LOGIN_ENABLED=true` 일 때만) | 불필요 |
 | GET | `/api/v1/auth/me` | 내 정보 | 필요 |
 | POST | `/api/v1/places` | 장소 저장(이미 있으면 기존 값 유지) | 필요 |
 | GET | `/api/v1/places/{place_id}` | 장소 조회 | 불필요 |

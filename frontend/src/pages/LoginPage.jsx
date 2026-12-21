@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from "react-router";
-import { loginWithKakao } from "../api/authApi";
+import { loginDemo, loginWithKakao } from "../api/authApi";
 import kakaoIcon from "../assets/kakao-icon.svg";
 import { useAuth } from "../contexts/AuthContext";
 
@@ -9,6 +9,20 @@ export default function LoginPage() {
   const { login } = useAuth();
 
   const from = location.state?.from?.pathname || "/";
+
+  // 시연 서버에서만 보이는 체험 계정 버튼 (.env 의 VITE_DEMO_LOGIN=true)
+  const demoEnabled = import.meta.env.VITE_DEMO_LOGIN === "true";
+
+  const handleDemoLogin = async () => {
+    try {
+      const result = await loginDemo();
+      await login(result.access_token);
+      navigate(from, { replace: true });
+    } catch (error) {
+      console.error("체험 계정 로그인 실패:", error);
+      alert("체험 계정으로 로그인하지 못했습니다.");
+    }
+  };
 
   // 카카오 로그인
   const handleLogin = () => {
@@ -55,6 +69,15 @@ export default function LoginPage() {
         <button onClick={handleLogin} aria-label="카카오로 로그인">
           <img src={kakaoIcon} alt="카카오로 로그인" />
         </button>
+        {demoEnabled && (
+          <>
+            <div className="login-divider">또는</div>
+            <button className="demo-login-button" onClick={handleDemoLogin}>
+              체험 계정으로 둘러보기
+            </button>
+            <p className="login-note">카카오 로그인 없이 모든 기능을 써 볼 수 있어요. 체험 계정은 방문자가 함께 씁니다.</p>
+          </>
+        )}
       </div>
     </div>
   );

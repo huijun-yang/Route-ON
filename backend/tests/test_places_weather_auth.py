@@ -207,3 +207,29 @@ def test_place_search_stops_at_first_hit_and_does_not_widen_later_pages(client, 
     calls.clear()
     client.get(f"{API}/places/search", params={"query": "가 나 다 라", "page": 2})
     assert calls == ["가 나 다 라"]
+
+
+# ------------------------------------------------------------------ 체험 계정 로그인 / 배포 설정
+
+
+def test_demo_login_is_off_by_default(client, monkeypatch):
+    monkeypatch.setattr(settings, "demo_login_enabled", False)
+    assert client.post(f"{API}/auth/demo").status_code == 404
+
+
+def test_demo_login_returns_same_user_and_valid_token(client, monkeypatch):
+    from app.core.security import decode_access_token
+
+    monkeypatch.setattr(settings, "demo_login_enabled", True)
+    first = client.post(f"{API}/auth/demo")
+    assert first.status_code == 200, first.text
+    again = client.post(f"{API}/auth/demo").json()
+    assert first.json()["user"]["id"] == again["user"]["id"]  # 체험 계정은 하나만 만들어집니다
+    assert first.json()["user"]["nickname"] == "체험 계정"
+    assert decode_access_token(first.json()["access_token"]) == again["user"]["id"]
+
+
+def test_postgres_scheme_is_normalized():
+    s = Settings(database_url="postgres://u:p@host/db?sslmode=require")
+    assert s.database_url == "postgresql://u:p@host/db?sslmode=require"
+    assert Settings(database_url="postgresql://u:p@h/d").database_url == "postgresql://u:p@h/d"

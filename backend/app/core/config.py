@@ -1,3 +1,4 @@
+from pydantic import field_validator
 from pydantic_settings import BaseSettings
 
 
@@ -22,8 +23,19 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 60 * 24 * 7  # 기본 7일
 
+    # 시연용 체험 계정 로그인 (POST /auth/demo). 배포한 시연 서버에서만 켜고, 평소에는 꺼 둡니다.
+    demo_login_enabled: bool = False
+
     class Config:
         env_file = ".env"
+
+    @field_validator("database_url")
+    @classmethod
+    def normalize_database_url(cls, value: str) -> str:
+        # 호스팅 DB(Neon, Render 등)가 주는 "postgres://" 주소는 SQLAlchemy 2.0 이 받지 않으므로 바꿔 줍니다.
+        if value.startswith("postgres://"):
+            return "postgresql://" + value[len("postgres://"):]
+        return value
 
     @property
     def cors_origin_list(self) -> list[str]:
